@@ -1,6 +1,6 @@
 # Auth emails: confirmation and password-reset links
 
-wacrm uses Supabase Auth for sign-up, sign-in and password reset. Two
+Connectio uses Supabase Auth for sign-up, sign-in and password reset. Two
 of those flows send an email with a link, and the link has to come back
 to **your** deployment. This page explains how the app asks for that,
 what Supabase needs to be told for it to comply, and what the symptoms
@@ -25,8 +25,8 @@ involved.
 `/auth/callback` accepts both link shapes Supabase can produce — the
 default `?code=` (PKCE) and `?token_hash=&type=` from a customised
 template — validates `next` so it can only point at a same-origin path,
-and redirects with a *relative* `Location`, so it works unchanged
-behind Cloudflare Tunnel, nginx, Hostinger, Vercel or any other proxy.
+and redirects with a *relative* `Location`, so it works unchanged behind
+Cloudflare, nginx, or another reverse proxy.
 
 ## What Supabase needs
 

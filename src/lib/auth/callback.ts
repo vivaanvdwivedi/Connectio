@@ -143,3 +143,57 @@ export function relativeRedirect(location: string): Response {
     },
   });
 }
+
+export interface AuthIdentityLike {
+  provider?: string;
+  identity_data?: Record<string, unknown> | null;
+}
+
+export interface AuthUserLike {
+  id: string;
+  app_metadata?: { provider?: unknown };
+  user_metadata?: Record<string, unknown> | null;
+  identities?: AuthIdentityLike[] | null;
+}
+
+export interface AuthSessionLike {
+  provider_token?: string | null;
+}
+
+function safeHttpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extract the Google profile image URL only when the current exchange
+ * came from Google OAuth (indicated by `session.provider_token`), so
+ * email-confirmation and password-reset links for users who also linked
+ * Google do not overwrite their avatar.
+ */
+export function extractGoogleAvatarUrl(
+  user: AuthUserLike | null | undefined,
+  session: AuthSessionLike | null | undefined,
+): string | null {
+  if (!user || !session?.provider_token) return null;
+
+  const googleIdentity = user.identities?.find(
+    (identity) => identity.provider === 'google',
+  );
+  const isGooglePrimary = user.app_metadata?.provider === 'google';
+  if (!googleIdentity && !isGooglePrimary) return null;
+
+  return (
+    safeHttpsUrl(googleIdentity?.identity_data?.avatar_url) ??
+    safeHttpsUrl(googleIdentity?.identity_data?.picture) ??
+    safeHttpsUrl(user.user_metadata?.avatar_url) ??
+    safeHttpsUrl(user.user_metadata?.picture)
+  );
+}

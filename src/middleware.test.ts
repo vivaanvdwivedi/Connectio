@@ -56,6 +56,16 @@ const ROTATED = {
 };
 
 describe("middleware — refreshed auth cookies survive redirects", () => {
+  it("reports missing Supabase configuration clearly", async () => {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+    await expect(
+      middleware(new NextRequest("https://app.test/dashboard")),
+    ).rejects.toThrow(
+      "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local.",
+    );
+  });
+
   it("carries the rotated token when redirecting a signed-in user off /login", async () => {
     mockUser = { id: "user-1" };
     refreshedCookies = [ROTATED];

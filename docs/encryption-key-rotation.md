@@ -1,6 +1,6 @@
 # Rotating the encryption key
 
-wacrm stores WhatsApp access and verify tokens, AI provider keys and
+Connectio stores WhatsApp access and verify tokens, AI provider keys and
 outbound webhook signing secrets encrypted with AES-256-GCM. Nothing
 changes for existing deployments: a single `ENCRYPTION_KEY` keeps
 working exactly as before. This page is for when you want to replace
@@ -42,7 +42,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    environment settings). Restart the app. New saves now use key 2,
    and WhatsApp tokens move to key 2 on their own the next time they
    are used.
-2. **Re-encrypt what is already stored.** The script needs Node 22.12
+2. **Re-encrypt what is already stored.** The script needs Node 22.19
    or newer (it runs TypeScript through Node's type stripping) and
    stops with a message on older versions. From a checkout of the same
    version, with `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_NEXT_PATH,
+  extractGoogleAvatarUrl,
   isEmailOtpType,
   loginFailurePath,
   parseEmailLink,
@@ -157,5 +158,96 @@ describe('relativeRedirect', () => {
   it('never upgrades the path to an absolute URL', () => {
     const res = relativeRedirect('/dashboard');
     expect(res.headers.get('location')).not.toMatch(/^https?:/);
+  });
+});
+
+describe('extractGoogleAvatarUrl', () => {
+  it('prefers the Google identity avatar_url or picture on a Google OAuth exchange', () => {
+    expect(
+      extractGoogleAvatarUrl(
+        {
+          id: 'u1',
+          app_metadata: { provider: 'email' },
+          user_metadata: { avatar_url: 'https://example.com/old.png' },
+          identities: [
+            {
+              provider: 'google',
+              identity_data: {
+                avatar_url: 'https://lh3.googleusercontent.com/a/google-photo',
+              },
+            },
+          ],
+        },
+        { provider_token: 'ya29.token' },
+      ),
+    ).toBe('https://lh3.googleusercontent.com/a/google-photo');
+
+    expect(
+      extractGoogleAvatarUrl(
+        {
+          id: 'u1',
+          app_metadata: { provider: 'google' },
+          identities: [
+            {
+              provider: 'google',
+              identity_data: {
+                picture: 'https://lh3.googleusercontent.com/a/picture-only',
+              },
+            },
+          ],
+        },
+        { provider_token: 'ya29.token' },
+      ),
+    ).toBe('https://lh3.googleusercontent.com/a/picture-only');
+  });
+
+  it('falls back to user_metadata when primary provider is google without identity_data', () => {
+    expect(
+      extractGoogleAvatarUrl(
+        {
+          id: 'u1',
+          app_metadata: { provider: 'google' },
+          user_metadata: { picture: 'https://lh3.googleusercontent.com/a/meta' },
+        },
+        { provider_token: 'ya29.token' },
+      ),
+    ).toBe('https://lh3.googleusercontent.com/a/meta');
+  });
+
+  it('returns null without provider_token so email links do not overwrite avatars', () => {
+    expect(
+      extractGoogleAvatarUrl(
+        {
+          id: 'u1',
+          app_metadata: { provider: 'google' },
+          user_metadata: { avatar_url: 'https://lh3.googleusercontent.com/a/meta' },
+        },
+        null,
+      ),
+    ).toBeNull();
+  });
+
+  it('returns null for non-Google providers or non-https URLs', () => {
+    expect(
+      extractGoogleAvatarUrl(
+        {
+          id: 'u1',
+          app_metadata: { provider: 'github' },
+          user_metadata: { avatar_url: 'https://avatars.githubusercontent.com/u/1' },
+        },
+        { provider_token: 'gho_token' },
+      ),
+    ).toBeNull();
+
+    expect(
+      extractGoogleAvatarUrl(
+        {
+          id: 'u1',
+          app_metadata: { provider: 'google' },
+          user_metadata: { avatar_url: 'http://lh3.googleusercontent.com/insecure' },
+        },
+        { provider_token: 'ya29.token' },
+      ),
+    ).toBeNull();
   });
 });

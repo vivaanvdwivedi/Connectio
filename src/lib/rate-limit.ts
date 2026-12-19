@@ -3,15 +3,12 @@
  *
  * Fixed-window counter (not token bucket): every identifier gets a
  * fresh N-request budget each window. Simple, allocation-light, and
- * fine for a single-instance VPS — which is how forkers of this
- * template will usually deploy.
+ * fine for a single-process deployment.
  *
- * Trade-off: a single Node process holds the Map, so horizontal scale
- * (multiple regions, multiple Hostinger nodes, Vercel serverless fan-
- * out) silently defeats the limit. If you scale beyond one instance,
- * swap the `check` implementation for Redis / Upstash / Cloudflare
- * Durable Objects keeping the same return shape. The call sites won't
- * change.
+ * Trade-off: each process or Worker isolate holds its own Map, so
+ * horizontal scale or regional fan-out weakens the limit. For a
+ * globally shared limit, swap the `check` implementation for Redis,
+ * Upstash, or Cloudflare Durable Objects. Call sites stay unchanged.
  *
  * Memory: entries are ~50 bytes each. With LIGHT_SWEEP below, expired
  * keys get cleared opportunistically on every ~1 000th call, so a

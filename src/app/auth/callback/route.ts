@@ -31,6 +31,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import {
+  extractGoogleAvatarUrl,
   loginFailurePath,
   parseEmailLink,
   parseSupabaseError,
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
   }
 
   const supabase = await createClient();
-  const { error } =
+  const result =
     link.kind === 'code'
       ? await supabase.auth.exchangeCodeForSession(link.code)
       : await supabase.auth.verifyOtp({
@@ -64,16 +65,33 @@ export async function GET(request: Request) {
           token_hash: link.tokenHash,
         });
 
-  if (error) {
+  if (result.error) {
     // Most common cause in practice: the PKCE code verifier cookie is
     // missing because the link was opened in a different browser than
     // the one that requested it. The email itself was still verified
     // by Supabase, so /login's message tells the user to just sign in.
     console.warn('[GET /auth/callback] session exchange failed:', {
       kind: link.kind,
-      message: error.message,
+      message: result.error.message,
     });
     return relativeRedirect(loginFailurePath('link_invalid'));
+  }
+
+  if (link.kind === 'code') {
+    const user = result.data?.user;
+    const googleAvatarUrl = extractGoogleAvatarUrl(user, result.data?.session);
+    if (user?.id && googleAvatarUrl) {
+      const { error: avatarError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: googleAvatarUrl })
+        .eq('user_id', user.id);
+      if (avatarError) {
+        // Non-fatal: keep signing the user in even if syncing the avatar fails.
+        console.warn('[GET /auth/callback] failed to sync Google avatar:', {
+          message: avatarError.message,
+        });
+      }
+    }
   }
 
   return relativeRedirect(next);
