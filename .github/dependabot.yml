@@ -3,7 +3,7 @@ updates:
   # Runtime + dev dependencies. Weekly on Mondays — keeps the noise
   # predictable and aligns with a normal review cycle.
   - package-ecosystem: npm
-    directory: "/"
+    directory: "/App"
     schedule:
       interval: weekly
       day: monday

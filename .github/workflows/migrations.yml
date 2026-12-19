@@ -23,12 +23,12 @@ on:
     # filters. GitHub leaves a required check that never ran stuck as
     # "expected", which blocks every PR that doesn't touch SQL.
     paths:
-      - 'supabase/**'
+      - 'App/supabase/**'
       - '.github/workflows/migrations.yml'
   push:
     branches: [main]
     paths:
-      - 'supabase/**'
+      - 'App/supabase/**'
       - '.github/workflows/migrations.yml'
 
 concurrency:
@@ -39,6 +39,9 @@ jobs:
   apply:
     name: Apply to a clean database
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: App
     steps:
       - uses: actions/checkout@v7
 
