@@ -25,6 +25,8 @@ import {
   ArrowLeft,
   X,
   Globe,
+  Search,
+  UserCheck,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -79,11 +81,20 @@ export function Step2SelectAudience({
       description: t('selectAudience.csvDesc'),
       icon: Upload,
     },
+    {
+      type: 'selected',
+      label: 'Individual contacts',
+      description: 'Search and hand-pick specific contacts to receive this broadcast.',
+      icon: UserCheck,
+    },
   ], [t]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
   const [loadingFields, setLoadingFields] = useState(false);
+  const [contactRows, setContactRows] = useState<Array<{ id: string; name: string | null; phone: string }>>([]);
+  const [loadingContacts, setLoadingContacts] = useState(false);
+  const [contactSearch, setContactSearch] = useState('');
   const [estimatedCount, setEstimatedCount] = useState<number | null>(null);
   const [loadingCount, setLoadingCount] = useState(false);
   // The picked file's name, shown back to the user. The parsed rows
@@ -132,6 +143,29 @@ export function Step2SelectAudience({
     fetchFields();
   }, [audience.type]);
 
+  useEffect(() => {
+    if (audience.type !== 'selected') return;
+    let cancelled = false;
+    async function fetchContacts() {
+      setLoadingContacts(true);
+      try {
+        const supabase = createClient();
+        const { data } = await supabase
+          .from('contacts')
+          .select('id, name, phone')
+          .order('name', { ascending: true, nullsFirst: false })
+          .limit(200);
+        if (!cancelled) setContactRows(data ?? []);
+      } finally {
+        if (!cancelled) setLoadingContacts(false);
+      }
+    }
+    fetchContacts();
+    return () => {
+      cancelled = true;
+    };
+  }, [audience.type]);
+
   const estimateSeq = useRef(0);
   const fetchEstimatedCount = useCallback(async () => {
     const seq = ++estimateSeq.current;
@@ -143,6 +177,7 @@ export function Step2SelectAudience({
         tagIds: audience.tagIds,
         customField: audience.customField,
         csvContacts: audience.csvContacts,
+        selectedContactIds: audience.selectedContactIds,
         excludeTagIds: audience.excludeTagIds,
         countryCode: audience.countryCode,
       });
@@ -157,6 +192,7 @@ export function Step2SelectAudience({
     audience.tagIds,
     audience.customField,
     audience.csvContacts,
+    audience.selectedContactIds,
     audience.excludeTagIds,
     audience.countryCode,
   ]);
@@ -223,6 +259,29 @@ export function Step2SelectAudience({
     onUpdate({ ...audience, customField: { ...prev, ...patch } });
   }
 
+  const selectedIdSet = useMemo(
+    () => new Set(audience.selectedContactIds ?? []),
+    [audience.selectedContactIds],
+  );
+
+  const visibleContactRows = useMemo(() => {
+    const q = contactSearch.trim().toLowerCase();
+    if (!q) return contactRows;
+    return contactRows.filter(
+      (c) =>
+        (c.name ?? '').toLowerCase().includes(q) ||
+        c.phone.toLowerCase().includes(q),
+    );
+  }, [contactRows, contactSearch]);
+
+  function toggleSelectedContact(contactId: string) {
+    const current = audience.selectedContactIds ?? [];
+    const updated = current.includes(contactId)
+      ? current.filter((id) => id !== contactId)
+      : [...current, contactId];
+    onUpdate({ ...audience, selectedContactIds: updated });
+  }
+
   const isValid =
     audience.type === 'all' ||
     (audience.type === 'tags' && audience.tagIds && audience.tagIds.length > 0) ||
@@ -231,7 +290,10 @@ export function Step2SelectAudience({
       audience.customField.value.length > 0) ||
     (audience.type === 'csv' &&
       audience.csvContacts &&
-      audience.csvContacts.length > 0);
+      audience.csvContacts.length > 0) ||
+    (audience.type === 'selected' &&
+      !!audience.selectedContactIds &&
+      audience.selectedContactIds.length > 0);
 
   return (
     <div className="space-y-6">
@@ -416,6 +478,99 @@ export function Step2SelectAudience({
             onChange={handleCsvChange}
             className="hidden"
           />
+        </div>
+      )}
+
+      {audience.type === 'selected' && (
+        <div className="space-y-3 rounded-xl border border-border bg-card/50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium text-foreground">
+                Select individual contacts
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {selectedIdSet.size} selected
+                {contactRows.length === 200 ? ' (showing first 200 contacts)' : ''}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => {
+                  const merged = new Set(audience.selectedContactIds ?? []);
+                  visibleContactRows.forEach((c) => merged.add(c.id));
+                  onUpdate({ ...audience, selectedContactIds: [...merged] });
+                }}
+                disabled={visibleContactRows.length === 0}
+              >
+                Select shown
+              </Button>
+              {selectedIdSet.size > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs text-muted-foreground"
+                  onClick={() => onUpdate({ ...audience, selectedContactIds: [] })}
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={contactSearch}
+              onChange={(e) => setContactSearch(e.target.value)}
+              placeholder="Search by name or phone..."
+              className="h-9 w-full rounded-lg border border-border bg-muted/50 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          {loadingContacts ? (
+            <div className="flex items-center justify-center py-6">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : visibleContactRows.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted-foreground">
+              No contacts found.
+            </p>
+          ) : (
+            <div className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-background/60">
+              {visibleContactRows.map((c) => {
+                const checked = selectedIdSet.has(c.id);
+                return (
+                  <label
+                    key={c.id}
+                    className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-muted/50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSelectedContact(c.id)}
+                      className="h-4 w-4 accent-primary"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-foreground">
+                        {c.name || c.phone}
+                      </p>
+                      {c.name && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          {c.phone}
+                        </p>
+                      )}
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

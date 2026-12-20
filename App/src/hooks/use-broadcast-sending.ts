@@ -336,6 +336,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             type: payload.audience.type,
             tagIds: payload.audience.tagIds,
             customField: payload.audience.customField,
+            selectedContactIds: payload.audience.selectedContactIds,
             excludeTagIds: payload.audience.excludeTagIds,
             countryCode: payload.audience.countryCode,
           },

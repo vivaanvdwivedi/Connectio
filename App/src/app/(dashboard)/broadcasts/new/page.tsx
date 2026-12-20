@@ -49,6 +49,7 @@ export default function NewBroadcastPage() {
           tagIds: audience.tagIds,
           customField: audience.customField,
           csvContacts: audience.csvContacts,
+          selectedContactIds: audience.selectedContactIds,
           excludeTagIds: audience.excludeTagIds,
           countryCode: audience.countryCode,
         },
@@ -105,6 +106,7 @@ export default function NewBroadcastPage() {
       audience_filter: {
         type: audience.type,
         tagIds: audience.tagIds,
+        selectedContactIds: audience.selectedContactIds,
         countryCode: audience.countryCode,
       },
       status: 'draft',

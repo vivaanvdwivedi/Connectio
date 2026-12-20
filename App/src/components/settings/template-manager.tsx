@@ -11,6 +11,7 @@ import {
   X,
   Pencil,
   RotateCcw,
+  Search,
   Upload,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
@@ -158,6 +159,33 @@ export function TemplateManager() {
   // doesn't take the template off Meta as well as locally.
   const [templateToDelete, setTemplateToDelete] =
     useState<MessageTemplate | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+
+  const filteredTemplates = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return templates.filter((tpl) => {
+      if (categoryFilter !== 'ALL' && tpl.category !== categoryFilter) {
+        return false;
+      }
+      const statusKey = tpl.status || 'DRAFT';
+      if (statusFilter !== 'ALL' && statusKey !== statusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        tpl.name.toLowerCase().includes(q) ||
+        (tpl.body_text ?? '').toLowerCase().includes(q) ||
+        (tpl.language ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [templates, searchQuery, categoryFilter, statusFilter]);
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    categoryFilter !== 'ALL' ||
+    statusFilter !== 'ALL';
   // Header-media upload (image #230; video/document #562). Uploads to the
   // account-scoped chat-media bucket and stores the URL in
   // header_media_url; the submit route turns that into a Meta
@@ -553,8 +581,85 @@ export function TemplateManager() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-3 xl:grid-cols-2">
-          {templates.map((template) => {
+        <div className="space-y-4">
+          {/* Search, category pills & status filter */}
+          <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search templates..."
+                className="pl-9 h-9"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['ALL', 'Marketing', 'Utility', 'Authentication'] as const).map(
+                (cat) => {
+                  const active = categoryFilter === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat)}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                        active
+                          ? 'border-primary bg-primary-soft text-primary'
+                          : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground'
+                      }`}
+                    >
+                      {cat === 'ALL' ? 'All' : categoryLabel(cat)}
+                    </button>
+                  );
+                },
+              )}
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filter by status"
+                className="ml-1 h-8 rounded-lg border border-border bg-muted/40 px-2.5 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
+              >
+                <option value="ALL">All statuses</option>
+                <option value="APPROVED">Approved</option>
+                <option value="PENDING">Pending</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="PAUSED">Paused</option>
+                <option value="DRAFT">Draft</option>
+              </select>
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setCategoryFilter('ALL');
+                    setStatusFilter('ALL');
+                  }}
+                  className="h-8 px-2 text-xs text-muted-foreground"
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            Showing {filteredTemplates.length} of {templates.length} templates
+          </p>
+
+          {filteredTemplates.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-10 text-center">
+                <p className="text-sm text-muted-foreground">
+                  No templates match your current filters.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-3 xl:grid-cols-2">
+              {filteredTemplates.map((template) => {
             const statusKey = template.status || 'DRAFT';
             const status = templateStatusConfig[statusKey];
             return (
@@ -663,6 +768,8 @@ export function TemplateManager() {
               </Card>
             );
           })}
+            </div>
+          )}
         </div>
       )}
 

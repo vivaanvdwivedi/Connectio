@@ -7,10 +7,17 @@ import {
   matchesContactFilters,
   normalizeConversations,
 } from "@/lib/inbox/conversations";
-import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
+import {
+  applyInboxFilter,
+  isAwaitingReply,
+  type InboxFilter,
+} from "@/lib/inbox/inbox-filters";
+import { readStarredIds, subscribeStarred } from "@/lib/inbox/starred";
+import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
-import { Search, ChevronDown, X, SquarePen } from "lucide-react";
+import { Search, ChevronDown, X, SquarePen, Star, ArrowUpDown } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { formatDistanceToNow } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
@@ -61,6 +68,16 @@ export function ConversationList({
   const t = useTranslations("Inbox.conversationList");
   const tGate = useTranslations("GatedButton");
   const canSend = useCan("send-messages");
+  const { user } = useAuth();
+  const [quickView, setQuickView] = useState<"all" | "mine" | "unassigned" | "starred">("all");
+  const [unrepliedOnly, setUnrepliedOnly] = useState(false);
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
+  const [starredIds, setStarredIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setStarredIds(readStarredIds());
+    return subscribeStarred(() => setStarredIds(readStarredIds()));
+  }, []);
   
   const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
     { label: t("filterAll"), value: "all" },
@@ -187,6 +204,18 @@ export function ConversationList({
       );
     }
 
+    if (quickView === "mine" && user?.id) {
+      result = result.filter((c) => c.assigned_agent_id === user.id);
+    } else if (quickView === "unassigned") {
+      result = result.filter((c) => !c.assigned_agent_id);
+    } else if (quickView === "starred") {
+      result = result.filter((c) => starredIds.has(c.id));
+    }
+
+    if (unrepliedOnly) {
+      result = result.filter(isAwaitingReply);
+    }
+
     if (search.trim()) {
       const q = search.toLowerCase();
       result = result.filter((c) => {
@@ -197,8 +226,26 @@ export function ConversationList({
       });
     }
 
+    result = [...result].sort((a, b) => {
+      const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+      const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+      return sortOrder === "newest" ? tb - ta : ta - tb;
+    });
+
     return result;
-  }, [conversations, filter, now, search, selectedTagIds, selectedCompany]);
+  }, [
+    conversations,
+    filter,
+    now,
+    search,
+    selectedTagIds,
+    selectedCompany,
+    quickView,
+    user?.id,
+    starredIds,
+    unrepliedOnly,
+    sortOrder,
+  ]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -260,6 +307,59 @@ export function ConversationList({
               <SquarePen className="h-4 w-4" />
             </GatedButton>
           )}
+        </div>
+
+        {/* YCloud-style quick views: All / Mine / Unassigned / Starred */}
+        <div className="flex flex-wrap items-center gap-1">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "mine", label: "Mine" },
+              { id: "unassigned", label: "Unassigned" },
+              { id: "starred", label: "Starred" },
+            ] as const
+          ).map((qv) => (
+            <button
+              key={qv.id}
+              type="button"
+              onClick={() => setQuickView(qv.id)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                quickView === qv.id
+                  ? "border-primary bg-primary-soft text-primary"
+                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {qv.id === "starred" && (
+                <Star className={cn("h-2.5 w-2.5", quickView === "starred" && "fill-amber-400 text-amber-400")} />
+              )}
+              {qv.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Sort + Unreplied toggle */}
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={() => setSortOrder((s) => (s === "newest" ? "oldest" : "newest"))}
+            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+            title="Toggle sort order"
+          >
+            <ArrowUpDown className="h-3 w-3" />
+            <span>
+              {sortOrder === "newest" ? "Newest first" : "Oldest first"} ({filtered.length})
+            </span>
+          </button>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span>Unreplied</span>
+            <Switch
+              checked={unrepliedOnly}
+              onCheckedChange={setUnrepliedOnly}
+              className="scale-75 origin-right"
+              aria-label="Filter unreplied conversations"
+            />
+          </label>
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
@@ -438,6 +538,7 @@ export function ConversationList({
                 key={conv.id}
                 conversation={conv}
                 isActive={conv.id === activeConversationId}
+                isStarred={starredIds.has(conv.id)}
                 onSelect={handleSelect}
                 t={t}
               />
@@ -452,6 +553,7 @@ export function ConversationList({
 interface ConversationItemProps {
   conversation: Conversation;
   isActive: boolean;
+  isStarred?: boolean;
   onSelect: (conversation: Conversation) => void;
   t: ReturnType<typeof useTranslations>;
 }
@@ -459,6 +561,7 @@ interface ConversationItemProps {
 function ConversationItem({
   conversation,
   isActive,
+  isStarred = false,
   onSelect,
   t,
 }: ConversationItemProps) {
@@ -502,8 +605,11 @@ function ConversationItem({
       {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-medium text-foreground">
-            {displayName}
+          <span className="flex min-w-0 items-center gap-1 text-sm font-medium text-foreground">
+            <span className="truncate">{displayName}</span>
+            {isStarred && (
+              <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
+            )}
           </span>
           <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
         </div>

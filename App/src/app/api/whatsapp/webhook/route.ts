@@ -178,6 +178,16 @@ export async function GET(request: Request) {
       )
     }
 
+    // Allow a global Meta App-level verify token so operators can verify the
+    // webhook in Meta Developer Console before any workspace connects a number.
+    const envVerifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN?.trim()
+    if (envVerifyToken && verifyTokenMatches(envVerifyToken, verifyToken)) {
+      return new Response(challenge, {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain' },
+      })
+    }
+
     // Fetch all whatsapp configs to check verify tokens
     const { data: configs, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')

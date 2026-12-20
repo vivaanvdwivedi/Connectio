@@ -27,7 +27,17 @@ import {
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
+  Star,
+  Search,
+  Sparkles,
+  X,
+  Loader2,
 } from "lucide-react";
+import {
+  readStarredIds,
+  subscribeStarred,
+  toggleStarredId,
+} from "@/lib/inbox/starred";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
@@ -242,6 +252,44 @@ export function MessageThread({
   // doesn't feel like a no-op. Cleared via the timer ref on unmount.
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [starredIds, setStarredIds] = useState<Set<string>>(() => new Set());
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [threadSearch, setThreadSearch] = useState("");
+  const [summaryText, setSummaryText] = useState<string | null>(null);
+  const [summaryConvId, setSummaryConvId] = useState<string | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+
+  useEffect(() => {
+    setStarredIds(readStarredIds());
+    return subscribeStarred(() => setStarredIds(readStarredIds()));
+  }, []);
+
+  const isStarred = conversation ? starredIds.has(conversation.id) : false;
+  const activeSummary =
+    conversation && summaryConvId === conversation.id ? summaryText : null;
+
+  const handleGenerateSummary = useCallback(async () => {
+    if (!conversation || summarizing) return;
+    setSummarizing(true);
+    try {
+      const res = await fetch("/api/ai/summarize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversation_id: conversation.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || "Could not summarize conversation.");
+        return;
+      }
+      setSummaryConvId(conversation.id);
+      setSummaryText(data.summary || "");
+    } catch {
+      toast.error("Network error while summarizing conversation.");
+    } finally {
+      setSummarizing(false);
+    }
+  }, [conversation, summarizing]);
   useEffect(() => {
     return () => {
       if (refreshTimerRef.current !== null) {
@@ -1077,6 +1125,43 @@ export function MessageThread({
             </button>
           )}
 
+          {/* Star conversation toggle */}
+          <button
+            type="button"
+            onClick={() => toggleStarredId(conversation.id)}
+            aria-label={isStarred ? "Unstar conversation" : "Star conversation"}
+            title={isStarred ? "Unstar conversation" : "Star conversation"}
+            className={cn(
+              "inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted",
+              isStarred
+                ? "text-amber-400"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Star className={cn("h-3.5 w-3.5", isStarred && "fill-amber-400")} />
+          </button>
+
+          {/* In-thread message search */}
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((prev) => {
+                if (prev) setThreadSearch("");
+                return !prev;
+              });
+            }}
+            aria-label="Search messages in thread"
+            title="Search messages"
+            className={cn(
+              "inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted",
+              searchOpen
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Search className="h-3.5 w-3.5" />
+          </button>
+
           {/* Manual refresh — forces a refetch of the messages + the
               conversation list (the parent bumps its resyncToken). Useful
               when realtime missed an event or the agent just wants to be
@@ -1191,6 +1276,42 @@ export function MessageThread({
         </div>
       </div>
 
+      {/* Expandable in-thread search bar */}
+      {searchOpen && (
+        <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-4 py-2">
+          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <input
+            type="text"
+            value={threadSearch}
+            onChange={(e) => setThreadSearch(e.target.value)}
+            placeholder="Search messages in this conversation..."
+            autoFocus
+            className="h-7 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+          />
+          {threadSearch.trim() && (
+            <span className="text-[11px] text-muted-foreground">
+              {messages.filter((m) =>
+                (m.content_text ?? "")
+                  .toLowerCase()
+                  .includes(threadSearch.trim().toLowerCase()),
+              ).length}{" "}
+              match(es)
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setThreadSearch("");
+              setSearchOpen(false);
+            }}
+            aria-label="Close message search"
+            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Messages Area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
         {loading ? (
@@ -1218,7 +1339,19 @@ export function MessageThread({
                 </Button>
               </div>
             )}
-            {messageGroups.map((group) => (
+            {messageGroups
+              .map((group) => {
+                const q = threadSearch.trim().toLowerCase();
+                if (!q) return group;
+                return {
+                  ...group,
+                  messages: group.messages.filter((m) =>
+                    (m.content_text ?? "").toLowerCase().includes(q),
+                  ),
+                };
+              })
+              .filter((group) => group.messages.length > 0)
+              .map((group) => (
               <div key={group.date}>
                 {/* Date separator */}
                 <div className="mb-4 flex items-center justify-center">
@@ -1294,6 +1427,44 @@ export function MessageThread({
           }
         }}
       />
+
+      {/* Inline AI Summary bar (YCloud-style) */}
+      <div className="border-t border-border bg-card/80 px-4 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-muted-foreground">
+            {activeSummary ? "AI Conversation Summary" : "Conversation tools"}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {activeSummary && (
+              <button
+                type="button"
+                onClick={() => setSummaryText(null)}
+                className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                Dismiss
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleGenerateSummary()}
+              disabled={summarizing || messages.length === 0}
+              className="inline-flex items-center gap-1 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-400 transition-colors hover:bg-violet-500/20 disabled:opacity-50"
+            >
+              {summarizing ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              {summarizing ? "Summarizing..." : "AI summary"}
+            </button>
+          </div>
+        </div>
+        {activeSummary && (
+          <div className="mt-2 whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2.5 text-xs leading-relaxed text-foreground">
+            {activeSummary}
+          </div>
+        )}
+      </div>
 
       {/* Composer */}
       <MessageComposer

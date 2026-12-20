@@ -35,6 +35,7 @@ main {
 
 .brand {
   width: min(68vw, 23rem);
+  aspect-ratio: 1 / 1;
   overflow: hidden;
   border-radius: 50%;
   box-shadow: 0 1.5rem 5rem rgb(15 23 42 / 14%);
@@ -43,7 +44,9 @@ main {
 .brand img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .intro {
@@ -126,25 +129,106 @@ footer {
   font-size: 0.8rem;
 }
 
+.theme-toggle {
+  position: fixed;
+  top: 1.25rem;
+  right: 1.25rem;
+  z-index: 10;
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(15 23 42 / 14%);
+  border-radius: 0.7rem;
+  background: rgb(255 255 255 / 80%);
+  color: #10172a;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    transform 150ms ease,
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.theme-toggle:hover {
+  transform: translateY(-1px);
+  border-color: rgb(15 23 42 / 28%);
+}
+
+html[data-theme="light"] .icon-moon,
+html:not([data-theme]) .icon-moon {
+  display: none;
+}
+
+html[data-theme="dark"] .icon-sun {
+  display: none;
+}
+
+html[data-theme="dark"] {
+  background: #071222;
+  color: #f4f8ff;
+}
+
+html[data-theme="dark"] body {
+  background:
+    radial-gradient(ellipse at 50% 12%, rgb(5 190 151 / 15%), transparent 32rem),
+    #071222;
+}
+
+html[data-theme="dark"] .description,
+html[data-theme="dark"] .hint {
+  color: #a4b1c5;
+}
+
+html[data-theme="dark"] footer {
+  color: #7e8ba0;
+}
+
+html[data-theme="dark"] .theme-toggle {
+  border-color: rgb(148 163 184 / 24%);
+  background: rgb(13 25 46 / 75%);
+  color: #f4f8ff;
+}
+
+html[data-theme="dark"] .theme-toggle:hover {
+  border-color: rgb(148 163 184 / 45%);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  html:not([data-theme]) {
     background: #071222;
     color: #f4f8ff;
   }
 
-  body {
+  html:not([data-theme]) body {
     background:
       radial-gradient(ellipse at 50% 12%, rgb(5 190 151 / 15%), transparent 32rem),
       #071222;
   }
 
-  .description,
-  .hint {
+  html:not([data-theme]) .icon-moon {
+    display: block;
+  }
+
+  html:not([data-theme]) .icon-sun {
+    display: none;
+  }
+
+  html:not([data-theme]) .description,
+  html:not([data-theme]) .hint {
     color: #a4b1c5;
   }
 
-  footer {
+  html:not([data-theme]) footer {
     color: #7e8ba0;
+  }
+
+  html:not([data-theme]) .theme-toggle {
+    border-color: rgb(148 163 184 / 24%);
+    background: rgb(13 25 46 / 75%);
+    color: #f4f8ff;
   }
 }
 

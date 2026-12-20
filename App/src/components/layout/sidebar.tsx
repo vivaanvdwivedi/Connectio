@@ -11,12 +11,16 @@ import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import {
   Bell,
   Bot,
+  CreditCard,
   Crown,
+  FileText,
   GitBranch,
   LayoutDashboard,
   LogOut,
   MessageSquare,
+  PlugZap,
   Radio,
+  Send,
   Settings,
   Shield,
   User,
@@ -92,14 +96,18 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
+  { href: "/onboarding", labelKey: "onboarding", icon: PlugZap },
   { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
   { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
   { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
+  { href: "/templates", labelKey: "templates", icon: FileText },
+  { href: "/sender", labelKey: "sender", icon: Send },
   { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
   { href: "/automations", labelKey: "automations", icon: Zap },
   { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
   { href: "/agents", labelKey: "aiAgents", icon: Bot },
+  { href: "/billing", labelKey: "billing", icon: CreditCard },
 ];
 
 const bottomNavItems = [
@@ -389,7 +397,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               <DropdownMenuItem
                 render={
                   <Link
-                    href="/settings?tab=whatsapp"
+                    href="/onboarding"
                     onClick={onClose}
                     className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
                   />

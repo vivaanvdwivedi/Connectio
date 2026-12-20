@@ -20,12 +20,16 @@ import { ModeToggle } from "@/components/layout/mode-toggle";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
+  "/onboarding": "onboarding",
   "/inbox": "inbox",
   "/notifications": "notifications",
   "/contacts": "contacts",
   "/pipelines": "pipelines",
+  "/templates": "templates",
+  "/sender": "sender",
   "/broadcasts": "broadcasts",
   "/automations": "automations",
+  "/billing": "billing",
   "/settings": "settings",
 };
 
@@ -124,7 +128,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           <DropdownMenuItem
             render={
               <Link
-                href="/settings?tab=whatsapp"
+                href="/onboarding"
                 className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
               />
             }

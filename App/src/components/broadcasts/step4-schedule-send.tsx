@@ -70,7 +70,9 @@ export function Step4ScheduleSend({
         ? t('scheduleSend.audienceTags')
         : audience.type === 'csv'
           ? t('scheduleSend.audienceCsv')
-          : t('scheduleSend.audienceField');
+          : audience.type === 'selected'
+            ? `Selected contacts (${audience.selectedContactIds?.length ?? 0})`
+            : t('scheduleSend.audienceField');
 
   const countryLabel = audience.countryCode
     ? phoneCountryOptions(locale).find(
