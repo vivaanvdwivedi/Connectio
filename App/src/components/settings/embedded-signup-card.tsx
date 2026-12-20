@@ -98,6 +98,7 @@ export function EmbeddedSignupCard({
 }: EmbeddedSignupCardProps) {
   const [coexistence, setCoexistence] = useState(true);
   const [connecting, setConnecting] = useState(false);
+  const [origin, setOrigin] = useState('');
   const handledRedirectCodeRef = useRef(false);
   const sessionIdsRef = useRef<{ wabaId: string; phoneNumberId: string }>({
     wabaId: '',
@@ -132,20 +133,23 @@ export function EmbeddedSignupCard({
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
+
   const configured = Boolean(META_APP_ID && META_CONFIG_ID);
 
-  const directMetaUrl = configured
-    ? `https://www.facebook.com/${SDK_VERSION}/dialog/oauth?` +
-      new URLSearchParams({
-        client_id: META_APP_ID,
-        config_id: META_CONFIG_ID,
-        response_type: 'code',
-        redirect_uri:
-          typeof window !== 'undefined'
-            ? `${window.location.origin}/onboarding`
-            : '',
-      }).toString()
-    : '#';
+  const directMetaUrl =
+    configured && origin
+      ? `https://www.facebook.com/${SDK_VERSION}/dialog/oauth?` +
+        new URLSearchParams({
+          client_id: META_APP_ID,
+          config_id: META_CONFIG_ID,
+          response_type: 'code',
+          override_default_response_type: 'true',
+          redirect_uri: `${origin}/onboarding`,
+        }).toString()
+      : '#';
 
   async function completeSignup(code: string, redirectUri?: string) {
     try {
