@@ -148,6 +148,13 @@ export function EmbeddedSignupCard({
           response_type: 'code',
           override_default_response_type: 'true',
           redirect_uri: `${origin}/onboarding`,
+          extras: JSON.stringify({
+            setup: {},
+            sessionInfoVersion: '3',
+            ...(coexistence
+              ? { featureType: 'whatsapp_business_app_onboarding' }
+              : {}),
+          }),
         }).toString()
       : '#';
 
@@ -209,46 +216,14 @@ export function EmbeddedSignupCard({
   }, []);
 
   async function handleConnect() {
-    if (!configured) {
+    if (!configured || !origin) {
       toast.error(
         'Set NEXT_PUBLIC_META_APP_ID and NEXT_PUBLIC_META_CONFIG_ID to enable one-click Facebook login.',
       );
       return;
     }
-    sessionIdsRef.current = { wabaId: '', phoneNumberId: '' };
     setConnecting(true);
-
-    try {
-      const FB = await loadFacebookSdk(META_APP_ID);
-      FB.login(
-        (response) => {
-          const code = response?.authResponse?.code;
-          if (!code) {
-            setConnecting(false);
-            toast.message('Facebook signup cancelled.');
-            return;
-          }
-          void completeSignup(code);
-        },
-        {
-          config_id: META_CONFIG_ID,
-          response_type: 'code',
-          override_default_response_type: true,
-          extras: {
-            setup: {},
-            sessionInfoVersion: '3',
-            ...(coexistence
-              ? { featureType: 'whatsapp_business_app_onboarding' }
-              : {}),
-          },
-        },
-      );
-    } catch (err) {
-      setConnecting(false);
-      toast.error(
-        err instanceof Error ? err.message : 'Could not open Facebook Login.',
-      );
-    }
+    window.location.assign(directMetaUrl);
   }
 
   return (
