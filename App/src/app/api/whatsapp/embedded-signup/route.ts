@@ -41,6 +41,40 @@ interface EmbeddedSignupBody {
   phone_number_id?: unknown;
   coexistence?: unknown;
   redirect_uri?: unknown;
+  page_url?: unknown;
+}
+
+interface TokenExchangeResponse {
+  access_token?: string;
+  error?: {
+    message?: string;
+    code?: number;
+    error_subcode?: number;
+    fbtrace_id?: string;
+  };
+}
+
+function safeRedirectCandidate(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.hostname === 'localhost') {
+      return trimmed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function isRedirectUriMismatch(err: TokenExchangeResponse['error']): boolean {
+  if (!err) return false;
+  return (
+    err.error_subcode === 36008 ||
+    (typeof err.message === 'string' && /redirect_uri/i.test(err.message))
+  );
 }
 
 /**
@@ -70,8 +104,8 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => null)) as EmbeddedSignupBody | null;
     const code = typeof body?.code === 'string' ? body.code.trim() : '';
     const coexistence = body?.coexistence === true;
-    const redirectUri =
-      typeof body?.redirect_uri === 'string' ? body.redirect_uri.trim() : '';
+    const explicitRedirectUri = safeRedirectCandidate(body?.redirect_uri);
+    const pageUrl = safeRedirectCandidate(body?.page_url);
 
     let wabaId = typeof body?.waba_id === 'string' ? body.waba_id.trim() : '';
     let phoneNumberId =
@@ -85,25 +119,58 @@ export async function POST(request: Request) {
     }
 
     // 1. Exchange the short-lived OAuth code for a Meta access token.
-    const tokenParams = new URLSearchParams({
-      client_id: appId,
-      client_secret: appSecret,
-      code,
-    });
-    if (redirectUri) {
-      tokenParams.set('redirect_uri', redirectUri);
+    //    Direct /dialog/oauth redirects require their exact redirect_uri.
+    //    For FB.login JS SDK codes, Meta can expect omitted, pageUrl,
+    //    origin+"/", "", or login_success.html depending on Graph version
+    //    and Strict Mode — retry only on a redirect_uri mismatch (36008).
+    const candidates: Array<string | null> = explicitRedirectUri
+      ? [explicitRedirectUri]
+      : (() => {
+          const list: Array<string | null> = [null];
+          if (pageUrl) {
+            list.push(pageUrl);
+            try {
+              const originSlash = `${new URL(pageUrl).origin}/`;
+              if (!list.includes(originSlash)) list.push(originSlash);
+            } catch {
+              // ignore malformed URL
+            }
+          }
+          list.push('');
+          list.push('https://www.facebook.com/connect/login_success.html');
+          return list;
+        })();
+
+    let tokenJson: TokenExchangeResponse = {};
+    let tokenOk = false;
+
+    for (const candidate of candidates) {
+      const tokenParams = new URLSearchParams({
+        client_id: appId,
+        client_secret: appSecret,
+        code,
+      });
+      if (candidate !== null) {
+        tokenParams.set('redirect_uri', candidate);
+      }
+
+      const tokenRes = await fetch(
+        `${metaApiBase()}/oauth/access_token?${tokenParams.toString()}`,
+        { method: 'GET', cache: 'no-store' },
+      );
+      tokenJson = (await tokenRes.json().catch(() => ({}))) as TokenExchangeResponse;
+
+      if (tokenRes.ok && tokenJson.access_token) {
+        tokenOk = true;
+        break;
+      }
+      if (!isRedirectUriMismatch(tokenJson.error)) {
+        break;
+      }
     }
 
-    const tokenRes = await fetch(
-      `${metaApiBase()}/oauth/access_token?${tokenParams.toString()}`,
-      { method: 'GET', cache: 'no-store' },
-    );
-    const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
-      access_token?: string;
-      error?: { message?: string };
-    };
-
-    if (!tokenRes.ok || !tokenJson.access_token) {
+    if (!tokenOk || !tokenJson.access_token) {
+      console.error('[whatsapp/embedded-signup] token exchange failed:', tokenJson.error);
       return NextResponse.json(
         {
           error:

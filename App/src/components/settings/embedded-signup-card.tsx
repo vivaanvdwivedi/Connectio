@@ -98,6 +98,7 @@ export function EmbeddedSignupCard({
 }: EmbeddedSignupCardProps) {
   const [coexistence, setCoexistence] = useState(true);
   const [connecting, setConnecting] = useState(false);
+  const handledRedirectCodeRef = useRef(false);
   const sessionIdsRef = useRef<{ wabaId: string; phoneNumberId: string }>({
     wabaId: '',
     phoneNumberId: '',
@@ -146,8 +147,12 @@ export function EmbeddedSignupCard({
       }).toString()
     : '#';
 
-  async function completeSignup(code: string) {
+  async function completeSignup(code: string, redirectUri?: string) {
     try {
+      const pageUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}${window.location.pathname}`
+          : undefined;
       const res = await fetch('/api/whatsapp/embedded-signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -156,6 +161,8 @@ export function EmbeddedSignupCard({
           waba_id: sessionIdsRef.current.wabaId || undefined,
           phone_number_id: sessionIdsRef.current.phoneNumberId || undefined,
           coexistence,
+          redirect_uri: redirectUri,
+          page_url: pageUrl,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -175,6 +182,27 @@ export function EmbeddedSignupCard({
       setConnecting(false);
     }
   }
+
+  // Handle direct /dialog/oauth redirect back to /onboarding?code=...
+  useEffect(() => {
+    if (typeof window === 'undefined' || handledRedirectCodeRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code')?.trim();
+    if (!code) return;
+    handledRedirectCodeRef.current = true;
+    const redirectUri = `${window.location.origin}${window.location.pathname}`;
+    params.delete('code');
+    params.delete('state');
+    const cleanQuery = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}`,
+    );
+    setConnecting(true);
+    void completeSignup(code, redirectUri);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleConnect() {
     if (!configured) {
